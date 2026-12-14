@@ -38,6 +38,25 @@ int score = 0;
 // false -> moving right
 bool movingLeft = true;
 
+// MEMBER B: Movement, passengers, traffic, AUTO and route preview.
+const int PEOPLE = 4;
+const int MAX_CARS = 65;
+// Traffic car information
+const int CAR_BLOCK = 0;
+const int CAR_CORNER = 1;
+const int CAR_TURN = 2;
+const int CAR_DIRECTION = 3;
+const int CAR_PASS_SIDE = 4;
+int waiting[PEOPLE];
+int cars[MAX_CARS][5];
+int carCount = 0;
+int heldDirection = -1;
+int nextTaxiMove = 0;
+int nextTrafficMove = 0;
+int lastHit = -1;
+// Directions: 0 = up, 1 = right, 2 = down, 3 = left.
+const int rowChange[4] = {-1, 0, 1, 0};
+const int colChange[4] = {0, 1, 0, -1};
 
 // ============================================================
 //  SetCanvasSize
