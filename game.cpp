@@ -58,6 +58,195 @@ int lastHit = -1;
 const int rowChange[4] = {-1, 0, 1, 0};
 const int colChange[4] = {0, 1, 0, -1};
 
+// Function Working Start Here
+
+int neighbour(int cell, int direction) {
+    int row = cell / SIDE + rowChange[direction];
+    int col = cell % SIDE + colChange[direction];
+
+    if (row < 0 || row >= SIDE || col < 0 || col >= SIDE) {
+        return -1;
+    }
+    return row * SIDE + col;
+}
+
+int directionBetween(int first, int second) {
+    if (second == first - SIDE) return 0;
+    if (second == first + 1) return 1;
+    if (second == first + SIDE) return 2;
+    return 3;
+}
+
+int blockOf(int cell) {
+    return (cell / SIDE / 2) * 10 + (cell % SIDE / 2);
+}
+
+int blockCell(int block, int corner) {
+    const int rowOffset[4] = {0, 0, 1, 1};
+    const int colOffset[4] = {0, 1, 1, 0};
+
+    int row = (block / 10) * 2 + rowOffset[corner];
+    int col = (block % 10) * 2 + colOffset[corner];
+    return row * SIDE + col;
+}
+
+int carCell(int index) {
+    return blockCell(cars[index][CAR_BLOCK], cars[index][CAR_CORNER]);
+}
+
+int passengerAt(int cell) {
+    for (int i = 0; i < PEOPLE; i++) {
+        if (waiting[i] == cell) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int carAt(int cell) {
+    for (int i = 0; i < carCount; i++) {
+        if (carCell(i) == cell) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool trafficUsesBlock(int block) {
+    for (int i = 0; i < carCount; i++) {
+        if (cars[i][CAR_BLOCK] == block) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int trafficDelay() {
+    return 3500 / (5 + trips / 2);
+}
+
+void cleanUpGame() {
+    delete[] board;
+    board = nullptr;
+}
+
+int arrowDirection(int key) {
+    switch (key) {
+        case GLUT_KEY_UP:    return 0;
+        case GLUT_KEY_RIGHT: return 1;
+        case GLUT_KEY_DOWN:  return 2;
+        case GLUT_KEY_LEFT:  return 3;
+        default:            return -1;
+    }
+}
+
+void releaseArrow(int key, int, int) {
+    if (heldDirection == arrowDirection(key)) {
+        heldDirection = -1;
+        lastHit = -1;
+    }
+}
+
+int findObjectCell(int avoid) {
+    int first = rand() % 100;
+
+    for (int i = 0; i < 100; i++) {
+        int block = (first + i) % 100;
+        int cell = blockCell(block, 2);
+
+        // Keep three cells of each road block free of fixed objects.
+        if (board[cell] == ROAD && cell != CELLS - 1 && cell != taxi
+            && cell != target && cell != avoid && passengerAt(cell) == -1
+            && !trafficUsesBlock(block)) {
+            return cell;
+        }
+    }
+
+    return -1;
+}
+
+void addCar() {
+    if (carCount == MAX_CARS) {
+        return;
+    }
+
+    int first = rand() % 100;
+    for (int i = 0; i < 100; i++) {
+        int block = (first + i) % 100;
+        int corner = blockCell(block, 2);
+
+        if (board[corner] == ROAD && passengerAt(corner) == -1
+            && block != blockOf(taxi) && !trafficUsesBlock(block)) {
+            cars[carCount][CAR_BLOCK] = block;
+            cars[carCount][CAR_CORNER] = rand() % 4;
+            if (rand() % 2 == 0) {
+                cars[carCount][CAR_TURN] = 1;
+            } else {
+                cars[carCount][CAR_TURN] = -1;
+            }
+            cars[carCount][CAR_DIRECTION] = -1;
+            cars[carCount][CAR_PASS_SIDE] = 0;
+            carCount++;
+            return;
+        }
+    }
+}
+
+void startGame() {
+    makeBoard();
+    taxi = 0;
+    target = -1;
+    score = 0;
+    trips = 0;
+    carCount = 0;
+    heldDirection = -1;
+    lastHit = -1;
+    autoOn = false;
+    showRoute = false;
+
+    for (int i = 0; i < PEOPLE; i++) {
+        waiting[i] = -1;
+    }
+
+    for (int i = 0; i < 6; i++) {
+        int cell = findObjectCell(-1);
+        if (cell != -1) {
+            if (i % 2 == 0) {
+                board[cell] = TREE;
+            } else {
+                board[cell] = BOX;
+            }
+        }
+    }
+
+    for (int i = 0; i < PEOPLE; i++) {
+        waiting[i] = findObjectCell(-1);
+    }
+    for (int i = 0; i < 5; i++) {
+        addCar();
+    }
+
+    startTime = glutGet(GLUT_ELAPSED_TIME);
+    nextTaxiMove = startTime;
+    nextTrafficMove = startTime + trafficDelay();
+    page = PLAYING;
+}
+
+bool gameRunning() {
+    if (page != PLAYING) {
+        return false;
+    }
+
+    if (glutGet(GLUT_ELAPSED_TIME) - startTime >= ROUND_TIME) {
+        page = RESULT;
+        heldDirection = -1;
+        saveScore();
+        return false;
+    }
+
+    return true;
+}
+
 // ============================================================
 //  SetCanvasSize
 //
