@@ -246,6 +246,153 @@ bool gameRunning() {
 
     return true;
 }
+void moveTraffic() {
+    for (int i = 0; i < carCount; i++) {
+        int old = carCell(i);
+        int block = cars[i][CAR_BLOCK];
+        int corner = cars[i][CAR_CORNER];
+        int next = (corner + cars[i][CAR_TURN] + 4) % 4;
+
+        if (blockCell(block, next) == taxi) {
+            cars[i][CAR_TURN] = -cars[i][CAR_TURN];
+            next = (corner + cars[i][CAR_TURN] + 4) % 4;
+        }
+
+        cars[i][CAR_CORNER] = next;
+        cars[i][CAR_DIRECTION] = directionBetween(old, carCell(i));
+        cars[i][CAR_PASS_SIDE] = 0;
+
+        if (old == lastHit) lastHit = -1;
+    }
+}
+
+void checkOvertake(int next, int direction) {
+    if (target == -1) return;
+
+    for (int i = 0; i < carCount; i++) {
+        if (cars[i][CAR_DIRECTION] != direction) {
+            cars[i][CAR_PASS_SIDE] = 0;
+            continue;
+        }
+
+        int other = carCell(i);
+        int rowGap = next / SIDE - other / SIDE;
+        int colGap = next % SIDE - other % SIDE;
+        int ahead, side;
+
+        if (direction == 0 || direction == 2) {
+            ahead = rowGap * rowChange[direction];
+            side = colGap;
+        } else {
+            ahead = colGap * colChange[direction];
+            side = rowGap;
+        }
+
+        if (ahead == 0 && abs(side) == 1)
+            cars[i][CAR_PASS_SIDE] = side;
+        else {
+            if (ahead == 1 && abs(side) == 1 &&
+                cars[i][CAR_PASS_SIDE] == side)
+                score++;
+
+            cars[i][CAR_PASS_SIDE] = 0;
+        }
+    }
+}
+
+void moveTaxi(int direction) {
+    int now = glutGet(GLUT_ELAPSED_TIME);
+
+    if (now < nextTaxiMove) return;
+
+    nextTaxiMove = now + (yellowTaxi ? 150 : 230);
+
+    int next = neighbour(taxi, direction);
+
+    if (next == -1 || board[next] == BUILDING) {
+        lastHit = -1;
+        return;
+    }
+
+    int penalty = 0;
+
+    if (passengerAt(next) != -1) penalty = 5;
+    else if (board[next] == TREE || board[next] == BOX)
+        penalty = yellowTaxi ? 4 : 2;
+    else if (carAt(next) != -1)
+        penalty = yellowTaxi ? 2 : 3;
+
+    if (penalty > 0) {
+        if (lastHit != next) {
+            score -= penalty;
+            lastHit = next;
+        }
+        return;
+    }
+
+    checkOvertake(next, direction);
+    taxi = next;
+    lastHit = -1;
+}
+
+int findTarget(int pickup) {
+    int first = rand() % CELLS;
+
+    for (int i = 0; i < CELLS; i++) {
+        int cell = (first + i) % CELLS;
+
+        if (board[cell] == ROAD &&
+            cell != pickup &&
+            passengerAt(cell) == -1 &&
+            distanceBetween(taxi, cell) >= 15)
+            return cell;
+    }
+
+    return -1;
+}
+
+void pickOrDrop() {
+    if (target != -1) {
+        if (taxi == target) {
+            target = -1;
+            score += 10;
+            trips++;
+
+            if (trips % 2 == 0) {
+                addCar();
+                nextTrafficMove =
+                    glutGet(GLUT_ELAPSED_TIME) + trafficDelay();
+            }
+        }
+        return;
+    }
+
+    for (int i = 0; i < PEOPLE; i++) {
+        if (waiting[i] == -1 ||
+            distanceBetween(taxi, waiting[i]) != 1)
+            continue;
+
+        int pickup = waiting[i];
+        target = findTarget(pickup);
+
+        if (target == -1) return;
+
+        int replacement = findObjectCell(pickup);
+
+        if (replacement == -1) {
+            target = -1;
+            return;
+        }
+
+        waiting[i] = replacement;
+        lastHit = -1;
+
+        for (int car = 0; car < carCount; car++)
+            cars[car][CAR_PASS_SIDE] = 0;
+
+        return;
+    }
+}
 
 // ============================================================
 //  SetCanvasSize
