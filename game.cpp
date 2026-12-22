@@ -645,24 +645,19 @@ void GameDisplay() {
 //  key  -> which key was pressed (e.g. GLUT_KEY_LEFT)
 //  x, y -> mouse position when the key was pressed (pixels)
 // ============================================================
-void NonPrintableKeys(int key, int x, int y) {
+   void NonPrintableKeys(int key, int x, int y) {
 
-    if (key == GLUT_KEY_LEFT) {
-        carX -= 10;         // move car left
-    }
-    else if (key == GLUT_KEY_RIGHT) {
-        carX += 10;         // move car right
-    }
-    else if (key == GLUT_KEY_UP) {
-        carY += 10;         // move car up
-    }
-    else if (key == GLUT_KEY_DOWN) {
-        carY -= 10;         // move car down
+    if (gameRunning() && !autoOn) {
+        int direction = arrowDirection(key);
+
+        if (direction != -1) {
+            heldDirection = direction;
+            moveTaxi(direction);
+        }
     }
 
-    glutPostRedisplay();    // redraw the screen after the key press
+    glutPostRedisplay();
 }
-
 
 // ============================================================
 //  PrintableKeys
@@ -673,21 +668,39 @@ void NonPrintableKeys(int key, int x, int y) {
 //  key  -> ASCII code of the key pressed
 //  x, y -> mouse position when the key was pressed (pixels)
 // ============================================================
-void PrintableKeys(unsigned char key, int x, int y) {
 
-    // Press Escape (ASCII 27) to close the game
+   void PrintableKeys(unsigned char key, int x, int y) {
+
+    // Press Escape to close the game
     if (key == 27) {
         exit(0);
     }
 
-    // Press 'b' or 'B' to place a bomb (placeholder – add your logic here)
-    if (key == 'b' || key == 'B') {
-        cout << "Bomb placed at (" << carX << ", " << carY << ")" << endl;
+    if (page == PLAYING) {
+        if (gameRunning()) {
+            switch (key) {
+                case ' ':
+                    pickOrDrop();
+                    break;
+
+                case 'a':
+                case 'A':
+                    autoOn = !autoOn;
+                    heldDirection = -1;
+                    break;
+
+                case 'p':
+                case 'P':
+                    showRoute = !showRoute;
+                    break;
+            }
+        }
+    } else {
+        menuKey(key);
     }
 
-    glutPostRedisplay();    // redraw the screen after the key press
+    glutPostRedisplay();
 }
-
 
 // ============================================================
 //  Timer
@@ -704,15 +717,14 @@ void PrintableKeys(unsigned char key, int x, int y) {
 //  Do NOT remove the glutTimerFunc call at the bottom –
 //  it schedules the next Timer call.
 // ============================================================
+
 void Timer(int unused) {
 
-    // Move the demo car back and forth automatically
-    moveDemoCar();
+    gameTick();
 
-    // Schedule the next Timer call (100 ms = 0.1 seconds from now)
-    glutTimerFunc(100, Timer, 0);
+    glutPostRedisplay();
 
-    glutPostRedisplay();    // redraw the screen after each timer tick
+    glutTimerFunc(25, Timer, 0);
 }
 
 
@@ -786,7 +798,7 @@ int main(int argc, char* argv[]) {
     int windowHeight = 840;
 
     InitRandomizer();                              // seed the random number generator
-
+    std::atexit(cleanUpGame);
     glutInit(&argc, argv);                         // initialize the graphics library
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);  // use double-buffering for smooth animation
     glutInitWindowPosition(50, 50);                // position of the window on screen
@@ -797,6 +809,10 @@ int main(int argc, char* argv[]) {
     // Tell the library which functions to call for each event:
     glutDisplayFunc(GameDisplay);           // draw the scene
     glutSpecialFunc(NonPrintableKeys);      // arrow keys, F-keys, etc.
+
+    glutSpecialUpFunc(releaseArrow);
+    glutIgnoreKeyRepeat(1);
+    
     glutKeyboardFunc(PrintableKeys);        // letters, numbers, Escape, etc.
     glutMouseFunc(MouseClicked);            // mouse button clicks
     glutPassiveMotionFunc(MouseMoved);      // mouse movement (no button held)
