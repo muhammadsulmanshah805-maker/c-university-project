@@ -394,6 +394,137 @@ void pickOrDrop() {
     }
 }
 
+bool pathGoal(int cell) {
+    if (target != -1) {
+        return cell == target;
+    }
+
+    for (int i = 0; i < PEOPLE; i++) {
+        if (waiting[i] != -1 &&
+            distanceBetween(cell, waiting[i]) == 1) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+// BFS uses an ordinary array as a queue.
+int findPath(int path[]) {
+    int queue[CELLS];
+    int parent[CELLS];
+
+    for (int i = 0; i < CELLS; i++) {
+        parent[i] = -1;
+    }
+
+    int front = 0;
+    int back = 0;
+
+    queue[back] = taxi;
+    back++;
+    parent[taxi] = taxi;
+
+    while (front < back) {
+        int cell = queue[front];
+        front++;
+
+        if (pathGoal(cell)) {
+            int length = 0;
+
+            while (cell != taxi) {
+                path[length] = cell;
+                length++;
+                cell = parent[cell];
+            }
+
+            return length;
+        }
+
+        for (int direction = 0; direction < 4; direction++) {
+            int next = neighbour(cell, direction);
+
+            if (next != -1 && parent[next] == -1 &&
+                board[next] == ROAD &&
+                passengerAt(next) == -1 &&
+                carAt(next) == -1) {
+
+                parent[next] = cell;
+                queue[back] = next;
+                back++;
+            }
+        }
+    }
+
+    return -1;
+}
+
+void autoStep() {
+    if (glutGet(GLUT_ELAPSED_TIME) < nextTaxiMove) {
+        return;
+    }
+
+    int path[CELLS];
+    int length = findPath(path);
+
+    if (length == 0) {
+        pickOrDrop();
+    } else if (length > 0) {
+        moveTaxi(directionBetween(taxi, path[length - 1]));
+    }
+}
+
+void drawGameplay() {
+    if (showRoute) {
+        int path[CELLS];
+        int length = findPath(path);
+
+        for (int i = 0; i < length; i++) {
+            DrawCircle(cellX(path[i]) + 18,
+                       cellY(path[i]) + 18,
+                       4, colors[CYAN]);
+        }
+    }
+
+    for (int i = 0; i < PEOPLE; i++) {
+        if (waiting[i] != -1) {
+            int x = cellX(waiting[i]) + 18;
+            int y = cellY(waiting[i]) + 7;
+
+            DrawCircle(x, y + 22, 4, colors[BLACK]);
+            DrawLine(x, y + 17, x, y + 8, 2, colors[BLACK]);
+            DrawLine(x - 6, y + 14, x + 6, y + 14, 2, colors[BLUE]);
+            DrawLine(x, y + 8, x - 5, y, 2, colors[BLACK]);
+            DrawLine(x, y + 8, x + 5, y, 2, colors[BLACK]);
+        }
+    }
+
+    const int colours[3] = {BLUE, CYAN, PURPLE};
+
+    for (int i = 0; i < carCount; i++) {
+        drawVehicle(carCell(i), colours[i % 3]);
+    }
+}
+
+void gameTick() {
+    if (!gameRunning()) {
+        return;
+    }
+
+    int now = glutGet(GLUT_ELAPSED_TIME);
+
+    if (now >= nextTrafficMove) {
+        moveTraffic();
+        nextTrafficMove = now + trafficDelay();
+    }
+
+    if (autoOn) {
+        autoStep();
+    } else if (heldDirection != -1) {
+        moveTaxi(heldDirection);
+    }
+}
+
 // ============================================================
 //  SetCanvasSize
 //
